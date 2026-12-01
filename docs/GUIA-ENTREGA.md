@@ -90,7 +90,7 @@ git push -u origin main
 
 ## 6. Recomendaciones antes de entregar
 
-- [ ] Reemplazar `<tu-usuario>` en el README y en la URL del repositorio.
+- [x] URL del repositorio configurada en el README y en esta guía.
 - [ ] Completar tu nombre en `docs/CASO-REAL.md`.
 - [ ] Verificar que `npm test` pasa en tu máquina.
 - [ ] Confirmar que `.env` no está versionado.
