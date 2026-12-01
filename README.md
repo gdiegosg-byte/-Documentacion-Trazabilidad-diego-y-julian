@@ -120,7 +120,7 @@ npm --version
 1. Clona el repositorio:
 
    ```bash
-   git clone https://github.com/gdiegosg-byte/-Documentaci-n-y-Trazabilidad-diego-.git documentacionApi
+   git clone https://github.com/gdiegosg-byte/-Documentacion-Trazabilidad-diego-y-julian.git documentacionApi
    cd documentacionApi
    ```
 

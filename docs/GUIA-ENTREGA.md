@@ -68,7 +68,7 @@ git add .
 git commit -m "docs: agrega README, OpenAPI, JSDoc y matriz de trazabilidad"
 
 # Subir a tu repositorio (reemplaza la URL por la tuya)
-git remote set-url origin https://github.com/gdiegosg-byte/-Documentaci-n-y-Trazabilidad-diego-.git
+git remote set-url origin https://github.com/gdiegosg-byte/-Documentacion-Trazabilidad-diego-y-julian.git
 git push -u origin main
 ```
 
