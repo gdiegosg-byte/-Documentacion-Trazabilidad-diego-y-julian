@@ -12,8 +12,11 @@ tiquetes de chance y baloto, administración de sorteos, pago de premios,
 anulación trazable de tiquetes y cierre diario de caja.
 
 El proyecto hace parte de la Guía 4 de **Documentación y Trazabilidad** del
-programa Análisis y Desarrollo de Software (ADSO) del SENA. La documentación
-técnica (README, OpenAPI/Swagger, JSDoc y Matriz de Trazabilidad) se mantiene
+programa Análisis y Desarrollo de Software (ADSO) del SENA.
+
+**Integrantes:** Diego y Julián.
+
+La documentación técnica (README, OpenAPI/Swagger, JSDoc y Matriz de Trazabilidad) se mantiene
 versionada junto con el código.
 
 ---

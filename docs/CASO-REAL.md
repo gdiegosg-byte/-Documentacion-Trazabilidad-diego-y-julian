@@ -4,7 +4,7 @@
 
 **Actividad:** Guía 4 — Documentación y Trazabilidad
 **Programa:** ADSO — SENA
-**Aprendiz:** Diego
+**Aprendices:** Diego y Julián
 **Fecha:** 30/11/2026
 
 ---
