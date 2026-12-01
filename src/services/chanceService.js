@@ -14,6 +14,19 @@ function permutaciones(numero) {
   return resultado;
 }
 
+/**
+ * Valida una apuesta de chance antes de registrar el tiquete.
+ *
+ * Reglas: 1 a 4 cifras numéricas, modalidad DIRECTO o COMBINADO, valor entero
+ * entre los límites configurados y múltiplo de 100.
+ *
+ * @param {{numero: string, modalidad?: 'DIRECTO'|'COMBINADO', valor: number}} apuesta
+ *        Apuesta recibida desde el controlador.
+ * @returns {{numero: string, cifras: number, modalidad: string, valor: number}}
+ *          Apuesta normalizada.
+ * @throws {AppError} 400 cuando alguna regla de negocio no se cumple.
+ * @traceability HU-007 (Validación y premios de chance)
+ */
 function validarApuesta(apuesta) {
   const { numero, modalidad = 'DIRECTO', valor } = apuesta || {};
 
@@ -39,6 +52,19 @@ function validarApuesta(apuesta) {
   return { numero, cifras: numero.length, modalidad, valor };
 }
 
+/**
+ * Calcula el premio de una apuesta de chance contra el resultado oficial.
+ *
+ * En modalidad DIRECTO se comparan las últimas cifras del resultado; en
+ * COMBINADO se acepta cualquier permutación y el premio se divide entre el
+ * número de combinaciones posibles.
+ *
+ * @param {{numero: string, cifras: number, modalidad: string, valor: number}} apuesta
+ *        Apuesta previamente validada.
+ * @param {string} resultado Resultado oficial de 4 dígitos (ej. "1234").
+ * @returns {number} Valor del premio en pesos; 0 si no hay acierto.
+ * @traceability HU-007 (Validación y premios de chance)
+ */
 function calcularPremio(apuesta, resultado) {
   const ganador = resultado.slice(-apuesta.cifras);
   const factor = TABLA_PAGOS[apuesta.cifras];

@@ -1,0 +1,953 @@
+openapi: 3.0.3
+info:
+  title: Puesto de Chance API
+  version: 1.0.0
+  description: |
+    API REST para la venta y liquidación de tiquetes de **chance** y **baloto**,
+    administración de sorteos, pago de premios y cierre de caja de un puesto de
+    chance.
+
+    ### Autenticación
+    La mayoría de endpoints requieren un token JWT enviado en la cabecera
+    `Authorization: Bearer <token>`. El token se obtiene en
+    `POST /api/v1/auth/login`.
+
+    ### Roles
+    - `ADMIN`: administra sorteos, consulta cualquier caja y anula tiquetes sin límite de tiempo.
+    - `VENDEDOR`: vende tiquetes, anula dentro de los primeros minutos y realiza el cierre de caja.
+
+    > Documento mantenido junto con el código. Cada operación referencia su
+    > historia de usuario en la Matriz de Trazabilidad (`docs/RTM.md`).
+  contact:
+    name: Equipo ADSO - SENA
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://localhost:3000
+    description: Entorno local de desarrollo
+tags:
+  - name: Salud
+    description: Verificación de disponibilidad del servicio
+  - name: Autenticación
+    description: Inicio de sesión y perfil del usuario autenticado
+  - name: Sorteos
+    description: Consulta y administración de sorteos
+  - name: Tiquetes
+    description: Venta, consulta, anulación y pago de tiquetes
+  - name: Caja
+    description: Resumen y cierre de caja del vendedor
+
+paths:
+  /health:
+    get:
+      tags: [Salud]
+      summary: Estado del servicio
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Servicio disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  estado:
+                    type: string
+                    example: ok
+                  hora:
+                    type: string
+                    format: date-time
+                    example: '2026-11-30T14:05:00.000Z'
+
+  /api/v1/auth/login:
+    post:
+      tags: [Autenticación]
+      summary: Iniciar sesión
+      description: Valida las credenciales y retorna un token JWT con vigencia de 8 horas.
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              usuario: vendedor1
+              password: vende123
+      responses:
+        '200':
+          description: Autenticación exitosa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Credenciales inválidas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Credenciales inválidas
+        '403':
+          description: Usuario inactivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Usuario inactivo
+
+  /api/v1/auth/perfil:
+    get:
+      tags: [Autenticación]
+      summary: Consultar perfil del usuario autenticado
+      operationId: perfil
+      responses:
+        '200':
+          description: Datos del usuario (sin contraseña)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/sorteos:
+    get:
+      tags: [Sorteos]
+      summary: Listar sorteos
+      operationId: listarSorteos
+      parameters:
+        - in: query
+          name: tipo
+          schema:
+            type: string
+            enum: [CHANCE, BALOTO]
+          description: Filtra por tipo de sorteo
+        - in: query
+          name: estado
+          schema:
+            type: string
+            enum: [ABIERTO, JUGADO]
+          description: Filtra por estado del sorteo
+      responses:
+        '200':
+          description: Lista de sorteos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Sorteo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Sorteos]
+      summary: Crear sorteo (solo ADMIN)
+      operationId: crearSorteo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SorteoInput'
+            example:
+              tipo: CHANCE
+              nombre: Lotería del Valle
+              fecha: '2026-12-15T23:30:00.000Z'
+              acumulado: 0
+      responses:
+        '201':
+          description: Sorteo creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sorteo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/v1/sorteos/{id}:
+    get:
+      tags: [Sorteos]
+      summary: Obtener un sorteo por id
+      operationId: obtenerSorteo
+      parameters:
+        - $ref: '#/components/parameters/SorteoId'
+      responses:
+        '200':
+          description: Sorteo encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sorteo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/sorteos/{id}/resultado:
+    post:
+      tags: [Sorteos]
+      summary: Registrar resultado y liquidar tiquetes (solo ADMIN)
+      description: |
+        Registra el resultado oficial del sorteo. Para `CHANCE` se envía una
+        cadena de 4 dígitos; para `BALOTO` se envía un objeto con 5 números y
+        la superbalota. Al registrar el resultado, todos los tiquetes activos
+        del sorteo se liquidan automáticamente.
+      operationId: registrarResultado
+      parameters:
+        - $ref: '#/components/parameters/SorteoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [resultado]
+                  properties:
+                    resultado:
+                      type: string
+                      pattern: '^\d{4}$'
+                      example: '1234'
+                - type: object
+                  required: [resultado]
+                  properties:
+                    resultado:
+                      $ref: '#/components/schemas/ResultadoBaloto'
+            examples:
+              chance:
+                summary: Resultado de chance
+                value:
+                  resultado: '1234'
+              baloto:
+                summary: Resultado de baloto
+                value:
+                  resultado:
+                    numeros: [3, 10, 21, 30, 43]
+                    superbalota: 7
+      responses:
+        '200':
+          description: Sorteo jugado y tiquetes liquidados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sorteo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: El sorteo ya tiene resultado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: El sorteo ya tiene resultado
+
+  /api/v1/tickets/chance:
+    post:
+      tags: [Tiquetes]
+      summary: Vender tiquete de chance (solo VENDEDOR)
+      operationId: venderChance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketChanceInput'
+            example:
+              sorteoId: 1
+              cliente: 'María López'
+              apuestas:
+                - numero: '1234'
+                  modalidad: DIRECTO
+                  valor: 5000
+                - numero: '56'
+                  valor: 1000
+      responses:
+        '201':
+          description: Tiquete de chance creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Sorteo cerrado o no disponible para venta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Las ventas para este sorteo ya cerraron
+
+  /api/v1/tickets/baloto:
+    post:
+      tags: [Tiquetes]
+      summary: Vender tiquete de baloto (solo VENDEDOR)
+      operationId: venderBaloto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketBalotoInput'
+            example:
+              sorteoId: 3
+              jugadas:
+                - numeros: [1, 2, 3, 4, 5]
+                  superbalota: 6
+                - aleatoria: true
+      responses:
+        '201':
+          description: Tiquete de baloto creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Sorteo cerrado o no disponible para venta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/tickets:
+    get:
+      tags: [Tiquetes]
+      summary: Listar tiquetes
+      description: El ADMIN ve todos los tiquetes; el VENDEDOR solo ve los propios.
+      operationId: listarTickets
+      parameters:
+        - in: query
+          name: fecha
+          schema:
+            type: string
+            format: date
+            example: '2026-11-30'
+          description: Filtra por fecha local (YYYY-MM-DD)
+        - in: query
+          name: estado
+          schema:
+            type: string
+            enum: [ACTIVO, ANULADO, PAGADO, CADUCADO]
+          description: Filtra por estado del tiquete
+      responses:
+        '200':
+          description: Lista de tiquetes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Ticket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/tickets/{codigo}:
+    get:
+      tags: [Tiquetes]
+      summary: Consultar tiquete por código
+      operationId: consultarTicket
+      parameters:
+        - $ref: '#/components/parameters/CodigoTicket'
+      responses:
+        '200':
+          description: Tiquete con datos del sorteo y si es ganador
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketConsulta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/tickets/{codigo}/anular:
+    post:
+      tags: [Tiquetes]
+      summary: Anular tiquete
+      description: |
+        El VENDEDOR solo puede anular sus propios tiquetes dentro de los
+        `MINUTOS_ANULACION` configurados (10 por defecto). El ADMIN no tiene
+        esa restricción. No se puede anular un tiquete de un sorteo ya jugado.
+        La anulación guarda usuario, motivo y fecha para auditoría.
+      operationId: anularTicket
+      parameters:
+        - $ref: '#/components/parameters/CodigoTicket'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo:
+                  type: string
+                  example: Cliente cambió el número
+      responses:
+        '200':
+          description: Tiquete anulado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: El tiquete pertenece a otro vendedor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: El tiquete no está activo, el sorteo ya se jugó o pasó el tiempo límite
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/v1/tickets/{codigo}/pagar:
+    post:
+      tags: [Tiquetes]
+      summary: Pagar premio (solo VENDEDOR)
+      operationId: pagarPremio
+      parameters:
+        - $ref: '#/components/parameters/CodigoTicket'
+      responses:
+        '200':
+          description: Pago registrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pago'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Sorteo no jugado, tiquete sin premio, ya pagado o estado inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: Premio caducado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: El premio está caducado
+
+  /api/v1/caja/resumen:
+    get:
+      tags: [Caja]
+      summary: Resumen de caja del día
+      description: |
+        El VENDEDOR consulta su propia caja. El ADMIN puede consultar la caja
+        de otro vendedor con el parámetro `vendedorId`.
+      operationId: resumenCaja
+      parameters:
+        - in: query
+          name: vendedorId
+          schema:
+            type: integer
+            example: 2
+          description: Solo aplica para ADMIN
+        - in: query
+          name: fecha
+          schema:
+            type: string
+            format: date
+            example: '2026-11-30'
+          description: Fecha local a consultar (por defecto hoy)
+      responses:
+        '200':
+          description: Resumen calculado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumenCaja'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/caja/cierre:
+    post:
+      tags: [Caja]
+      summary: Cerrar caja del día (solo VENDEDOR)
+      operationId: cerrarCaja
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [efectivoReportado]
+              properties:
+                efectivoReportado:
+                  type: integer
+                  minimum: 0
+                  example: 10700
+                fecha:
+                  type: string
+                  format: date
+                  example: '2026-11-30'
+      responses:
+        '201':
+          description: Cierre registrado con estado CUADRADA, SOBRANTE o FALTANTE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CierreCaja'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: La caja del día ya fue cerrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: La caja de ese día ya fue cerrada
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT obtenido en `POST /api/v1/auth/login`
+
+  parameters:
+    SorteoId:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: integer
+        example: 1
+    CodigoTicket:
+      in: path
+      name: codigo
+      required: true
+      schema:
+        type: string
+        pattern: '^(CH|BL)-[A-F0-9]{8}$'
+        example: CH-1A2B3C4D
+
+  responses:
+    BadRequest:
+      description: Datos de entrada inválidos
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: El valor debe estar entre 500 y 50000
+    Unauthorized:
+      description: Token ausente, inválido o expirado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Token requerido
+    Forbidden:
+      description: El rol del usuario no permite la operación
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: No tiene permisos para esta acción
+    NotFound:
+      description: Recurso no encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Tiquete no encontrado
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: Error de validación
+
+    LoginRequest:
+      type: object
+      required: [usuario, password]
+      properties:
+        usuario:
+          type: string
+          example: vendedor1
+        password:
+          type: string
+          format: password
+          example: vende123
+
+    Usuario:
+      type: object
+      required: [id, usuario, nombre, rol]
+      properties:
+        id:
+          type: integer
+          example: 2
+        usuario:
+          type: string
+          example: vendedor1
+        nombre:
+          type: string
+          example: Ana Pérez
+        rol:
+          type: string
+          enum: [ADMIN, VENDEDOR]
+          example: VENDEDOR
+
+    LoginResponse:
+      type: object
+      required: [token, usuario]
+      properties:
+        token:
+          type: string
+          description: JWT firmado con el secreto configurado
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        usuario:
+          $ref: '#/components/schemas/Usuario'
+
+    Sorteo:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        tipo:
+          type: string
+          enum: [CHANCE, BALOTO]
+          example: CHANCE
+        nombre:
+          type: string
+          example: Lotería de Bogotá
+        fecha:
+          type: string
+          format: date-time
+        estado:
+          type: string
+          enum: [ABIERTO, JUGADO]
+          example: ABIERTO
+        resultado:
+          nullable: true
+          oneOf:
+            - type: string
+              pattern: '^\d{4}$'
+            - $ref: '#/components/schemas/ResultadoBaloto'
+        acumulado:
+          type: integer
+          description: Acumulado solo aplica a BALOTO
+          example: 4500000000
+        jugadoEn:
+          type: string
+          format: date-time
+          nullable: true
+
+    SorteoInput:
+      type: object
+      required: [tipo, nombre, fecha]
+      properties:
+        tipo:
+          type: string
+          enum: [CHANCE, BALOTO]
+        nombre:
+          type: string
+        fecha:
+          type: string
+          format: date-time
+          description: Debe ser una fecha futura
+        acumulado:
+          type: integer
+          minimum: 0
+          default: 0
+
+    ResultadoBaloto:
+      type: object
+      required: [numeros, superbalota]
+      properties:
+        numeros:
+          type: array
+          minItems: 5
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 43
+          example: [3, 10, 21, 30, 43]
+        superbalota:
+          type: integer
+          minimum: 1
+          maximum: 16
+          example: 7
+
+    ApuestaChance:
+      type: object
+      required: [numero, valor]
+      properties:
+        numero:
+          type: string
+          pattern: '^\d{1,4}$'
+          example: '1234'
+        modalidad:
+          type: string
+          enum: [DIRECTO, COMBINADO]
+          default: DIRECTO
+        valor:
+          type: integer
+          description: Entre APUESTA_MIN_CHANCE y APUESTA_MAX_CHANCE, múltiplo de 100
+          example: 5000
+
+    JugadaBaloto:
+      type: object
+      description: "Enviar `aleatoria: true` para que el servidor genere la jugada."
+      properties:
+        aleatoria:
+          type: boolean
+          example: false
+        numeros:
+          type: array
+          minItems: 5
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+            maximum: 43
+        superbalota:
+          type: integer
+          minimum: 1
+          maximum: 16
+
+    TicketChanceInput:
+      type: object
+      required: [sorteoId, apuestas]
+      properties:
+        sorteoId:
+          type: integer
+          example: 1
+        cliente:
+          type: string
+          nullable: true
+          example: María López
+        apuestas:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/ApuestaChance'
+
+    TicketBalotoInput:
+      type: object
+      required: [sorteoId, jugadas]
+      properties:
+        sorteoId:
+          type: integer
+          example: 3
+        cliente:
+          type: string
+          nullable: true
+        jugadas:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/JugadaBaloto'
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        codigo:
+          type: string
+          example: CH-1A2B3C4D
+        tipo:
+          type: string
+          enum: [CHANCE, BALOTO]
+        sorteoId:
+          type: integer
+        vendedorId:
+          type: integer
+        cliente:
+          type: string
+          nullable: true
+        apuestas:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApuestaChance'
+        jugadas:
+          type: array
+          items:
+            $ref: '#/components/schemas/JugadaBaloto'
+        total:
+          type: integer
+          example: 6000
+        estado:
+          type: string
+          enum: [ACTIVO, ANULADO, PAGADO, CADUCADO]
+        premio:
+          type: integer
+          nullable: true
+          example: 4500000
+        creadoEn:
+          type: string
+          format: date-time
+        anulacion:
+          type: object
+          nullable: true
+          properties:
+            usuarioId:
+              type: integer
+            motivo:
+              type: string
+            fecha:
+              type: string
+              format: date-time
+
+    TicketConsulta:
+      allOf:
+        - $ref: '#/components/schemas/Ticket'
+        - type: object
+          properties:
+            sorteo:
+              type: object
+              properties:
+                id:
+                  type: integer
+                nombre:
+                  type: string
+                fecha:
+                  type: string
+                  format: date-time
+                estado:
+                  type: string
+                resultado:
+                  nullable: true
+            ganador:
+              type: boolean
+              nullable: true
+
+    Pago:
+      type: object
+      properties:
+        id:
+          type: integer
+        ticketId:
+          type: integer
+        codigo:
+          type: string
+        usuarioId:
+          type: integer
+        valor:
+          type: integer
+          example: 4500000
+        fecha:
+          type: string
+          format: date-time
+
+    ResumenCaja:
+      type: object
+      properties:
+        vendedorId:
+          type: integer
+        fecha:
+          type: string
+          format: date
+        tiquetesVendidos:
+          type: integer
+        tiquetesAnulados:
+          type: integer
+        ventasChance:
+          type: integer
+        ventasBaloto:
+          type: integer
+        totalVendido:
+          type: integer
+        premiosPagados:
+          type: integer
+        totalPagado:
+          type: integer
+        saldoEsperado:
+          type: integer
+        cerrada:
+          type: boolean
+
+    CierreCaja:
+      allOf:
+        - $ref: '#/components/schemas/ResumenCaja'
+        - type: object
+          properties:
+            id:
+              type: integer
+            cerrada:
+              type: boolean
+            efectivoReportado:
+              type: integer
+            diferencia:
+              type: integer
+              example: -1000
+            estado:
+              type: string
+              enum: [CUADRADA, SOBRANTE, FALTANTE]
+            creadoEn:
+              type: string
+              format: date-time
+
+security:
+  - bearerAuth: []

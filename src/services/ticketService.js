@@ -17,6 +17,16 @@ function guardar(ticket) {
   return ticket;
 }
 
+/**
+ * Registra la venta de un tiquete de chance con una o varias apuestas.
+ *
+ * @param {{id: number, rol: string}} vendedor Usuario autenticado con rol VENDEDOR.
+ * @param {{sorteoId: number, apuestas: Array, cliente?: string}} datos Datos del tiquete.
+ * @returns {object} Tiquete creado con código único, total y estado ACTIVO.
+ * @throws {AppError} 400 si no hay entre 1 y 5 apuestas válidas, 404 si el
+ *                    sorteo no existe, 409 si el sorteo no está abierto.
+ * @traceability HU-006 (Venta de tiquete de chance)
+ */
 function venderChance(vendedor, { sorteoId, apuestas, cliente }) {
   const sorteo = sorteos.obtener(sorteoId);
   sorteos.verificarVentaPermitida(sorteo, 'CHANCE');
@@ -41,6 +51,16 @@ function venderChance(vendedor, { sorteoId, apuestas, cliente }) {
   });
 }
 
+/**
+ * Registra la venta de un tiquete de Baloto con una o varias jugadas.
+ *
+ * @param {{id: number, rol: string}} vendedor Usuario autenticado con rol VENDEDOR.
+ * @param {{sorteoId: number, jugadas: Array, cliente?: string}} datos Datos del tiquete.
+ * @returns {object} Tiquete creado con código único, total y estado ACTIVO.
+ * @throws {AppError} 400 si no hay entre 1 y 10 jugadas válidas, 404 si el
+ *                    sorteo no existe, 409 si el sorteo no está abierto.
+ * @traceability HU-008 (Venta de tiquete de baloto)
+ */
 function venderBaloto(vendedor, { sorteoId, jugadas, cliente }) {
   const sorteo = sorteos.obtener(sorteoId);
   sorteos.verificarVentaPermitida(sorteo, 'BALOTO');
@@ -88,6 +108,18 @@ function consultar(codigo) {
   };
 }
 
+/**
+ * Anula un tiquete y deja registro de auditoría (usuario, motivo y fecha).
+ *
+ * @param {string} codigo Código único del tiquete.
+ * @param {{id: number, rol: string}} usuario Usuario que solicita la anulación.
+ * @param {string} motivo Justificación obligatoria de la anulación.
+ * @returns {object} Tiquete con estado ANULADO y bloque `anulacion`.
+ * @throws {AppError} 403 si el tiquete es de otro vendedor, 404 si no existe,
+ *                    409 si el tiquete no está activo, el sorteo ya se jugó o
+ *                    superó el tiempo límite de anulación.
+ * @traceability HU-011 (Anulación trazable de tiquetes)
+ */
 function anular(codigo, usuario, motivo) {
   const ticket = buscar(codigo);
 
@@ -108,6 +140,18 @@ function anular(codigo, usuario, motivo) {
   return ticket;
 }
 
+/**
+ * Paga el premio de un tiquete ganador y registra el pago para el cierre de caja.
+ *
+ * @param {string} codigo Código único del tiquete.
+ * @param {{id: number, rol: string}} usuario Usuario autenticado (VENDEDOR).
+ * @returns {{id: number, ticketId: number, codigo: string, usuarioId: number,
+ *            valor: number, fecha: string}} Pago registrado.
+ * @throws {AppError} 404 si el tiquete no existe, 409 si el sorteo no se ha
+ *                    jugado, el tiquete no tiene premio o ya fue pagado,
+ *                    410 si el premio está caducado.
+ * @traceability HU-012 (Pago de premios y control de doble pago)
+ */
 function pagarPremio(codigo, usuario) {
   const ticket = buscar(codigo);
   const sorteo = sorteos.obtener(ticket.sorteoId);

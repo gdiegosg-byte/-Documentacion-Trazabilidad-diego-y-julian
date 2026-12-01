@@ -4,6 +4,17 @@ const { getDb } = require('../data/store');
 const { jwtSecret, jwtExpiresIn } = require('../config');
 const AppError = require('../utils/AppError');
 
+/**
+ * Autentica a un usuario y emite un token JWT.
+ *
+ * @param {string} usuario Nombre de usuario registrado.
+ * @param {string} password Contraseña en texto plano enviada por el cliente.
+ * @returns {{token: string, usuario: {id: number, usuario: string, nombre: string, rol: string}}}
+ *          Token firmado y datos públicos del usuario (sin contraseña).
+ * @throws {AppError} 400 si faltan datos, 401 si las credenciales no coinciden,
+ *                    403 si el usuario está inactivo.
+ * @traceability HU-001 (Inicio de sesión seguro)
+ */
 function login(usuario, password) {
   if (!usuario || !password) throw new AppError('Usuario y contraseña son obligatorios');
 

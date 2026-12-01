@@ -2,6 +2,17 @@ const { getDb, nextId } = require('../data/store');
 const AppError = require('../utils/AppError');
 const { fechaLocal } = require('../utils/fechas');
 
+/**
+ * Calcula el resumen de caja de un vendedor para una fecha local.
+ *
+ * @param {number} vendedorId Identificador del vendedor.
+ * @param {string} [fecha=fechaLocal()] Fecha en formato YYYY-MM-DD.
+ * @returns {{vendedorId: number, fecha: string, tiquetesVendidos: number,
+ *            tiquetesAnulados: number, ventasChance: number, ventasBaloto: number,
+ *            totalVendido: number, premiosPagados: number, totalPagado: number,
+ *            saldoEsperado: number, cerrada: boolean}} Resumen calculado.
+ * @traceability HU-013 (Resumen diario de caja)
+ */
 function resumen(vendedorId, fecha = fechaLocal()) {
   const db = getDb();
   const delDia = (iso) => fechaLocal(iso) === fecha;
@@ -28,6 +39,16 @@ function resumen(vendedorId, fecha = fechaLocal()) {
   };
 }
 
+/**
+ * Cierra la caja del día comparando el efectivo reportado con el saldo esperado.
+ *
+ * @param {number} vendedorId Identificador del vendedor.
+ * @param {{efectivoReportado: number, fecha?: string}} datos Cierre solicitado.
+ * @returns {object} Cierre con diferencia y estado CUADRADA, SOBRANTE o FALTANTE.
+ * @throws {AppError} 400 si el efectivo no es un entero positivo, 409 si la
+ *                    caja ya fue cerrada ese día.
+ * @traceability HU-014 (Cierre diario de caja)
+ */
 function cerrar(vendedorId, { efectivoReportado, fecha = fechaLocal() }) {
   if (!Number.isInteger(efectivoReportado) || efectivoReportado < 0) {
     throw new AppError('El efectivo reportado debe ser un entero positivo');

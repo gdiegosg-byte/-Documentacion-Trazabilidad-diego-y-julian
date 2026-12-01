@@ -1,0 +1,21 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno reales
+.env
+.env.local
+.env.*.local
+
+# Cobertura y artefactos de pruebas
+coverage/
+.jest-cache/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

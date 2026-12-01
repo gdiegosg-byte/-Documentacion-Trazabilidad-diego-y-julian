@@ -21,4 +21,16 @@ describe('Autenticación', () => {
     const res = await request(app).get('/api/v1/sorteos');
     expect(res.status).toBe(401);
   });
+
+  test('test_perfil_autenticado', async () => {
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ usuario: 'vendedor1', password: 'vende123' });
+    const res = await request(app)
+      .get('/api/v1/auth/perfil')
+      .set('Authorization', `Bearer ${login.body.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.usuario).toBe('vendedor1');
+    expect(res.body.password).toBeUndefined();
+  });
 });

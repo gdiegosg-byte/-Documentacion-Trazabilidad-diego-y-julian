@@ -23,6 +23,22 @@ describe('Tiquetes', () => {
     expect(res.body.total).toBe(3000);
   });
 
+  test('test_listar_y_consultar_tickets', async () => {
+    const venta = await venderChance(vendedor, [{ numero: '1234', valor: 2000 }]);
+    const lista = await request(app)
+      .get('/api/v1/tickets')
+      .set('Authorization', `Bearer ${vendedor}`);
+    expect(lista.status).toBe(200);
+    expect(lista.body).toHaveLength(1);
+
+    const consulta = await request(app)
+      .get(`/api/v1/tickets/${venta.body.codigo}`)
+      .set('Authorization', `Bearer ${vendedor}`);
+    expect(consulta.status).toBe(200);
+    expect(consulta.body.codigo).toBe(venta.body.codigo);
+    expect(consulta.body.sorteo.id).toBe(1);
+  });
+
   test('test_venta_baloto', async () => {
     const res = await request(app)
       .post('/api/v1/tickets/baloto')
