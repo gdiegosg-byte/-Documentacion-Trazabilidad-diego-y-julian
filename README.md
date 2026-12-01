@@ -117,7 +117,7 @@ npm --version
 1. Clona el repositorio:
 
    ```bash
-   git clone https://github.com/<tu-usuario>/documentacionApi.git
+   git clone https://github.com/gdiegosg-byte/-Documentaci-n-y-Trazabilidad-diego-.git
    cd documentacionApi
    ```
 
